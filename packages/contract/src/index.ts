@@ -102,6 +102,28 @@ export const VideoSummarySchema = z.object({
 });
 export type VideoSummary = z.infer<typeof VideoSummarySchema>;
 
+/** One video, for its dashboard page. */
+export const VideoDetailSchema = VideoSummarySchema.extend({
+  errorReasonCode: z.string().nullable(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  requireSignedUrls: z.boolean(),
+  allowedOrigins: z.array(z.string()),
+  readyToStreamAt: z.date().nullable(),
+  /** Public URLs (with the video id). Private videos need a token in place of the id. */
+  urls: z.object({ iframe: z.string(), hls: z.string(), thumbnail: z.string() }),
+  /** For the dashboard's own preview: carries a short-lived token for private videos. */
+  preview: z.object({ iframe: z.string(), thumbnail: z.string() }).nullable(),
+});
+export type VideoDetail = z.infer<typeof VideoDetailSchema>;
+
+/** e.g. "example.com", "*.example.com", "localhost:3000" (no scheme, no path). */
+const AllowedOrigin = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(\*\.)?[a-z0-9.-]+(:\d{1,5})?$/, 'Use a domain like example.com or *.example.com');
+
 export const ApiTokenSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -156,6 +178,17 @@ export const contract = {
       )
       .output(z.object({ uid: z.string(), uploadUrl: z.string() })),
     delete: oc.input(OrgInput.extend({ uid: VideoUid })).output(Ok),
+    get: oc.input(OrgInput.extend({ uid: VideoUid })).output(VideoDetailSchema),
+    update: oc
+      .input(
+        OrgInput.extend({
+          uid: VideoUid,
+          name: z.string().trim().min(1).max(255).optional(),
+          requireSignedUrls: z.boolean().optional(),
+          allowedOrigins: z.array(AllowedOrigin).max(100).optional(),
+        }),
+      )
+      .output(VideoDetailSchema),
   },
 
   apiTokens: {

@@ -18,11 +18,12 @@ import { Route as AppHomeRouteImport } from './routes/_app/home'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestSetupRouteImport } from './routes/_guest/setup'
 import { Route as AppOrgApiKeysRouteImport } from './routes/_app/_org/api-keys'
-import { Route as AppOrgVideosRouteImport } from './routes/_app/_org/videos'
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminClientsRouteImport } from './routes/_app/admin/clients'
 import { Route as AppAdminOrganizationsRouteImport } from './routes/_app/admin/organizations'
 import { Route as GuestInviteTokenRouteImport } from './routes/_guest/invite/$token'
+import { Route as AppOrgVideosIndexRouteImport } from './routes/_app/_org/videos.index'
+import { Route as AppOrgVideosUidRouteImport } from './routes/_app/_org/videos.$uid'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -66,11 +67,6 @@ const AppOrgApiKeysRoute = AppOrgApiKeysRouteImport.update({
   path: '/api-keys',
   getParentRoute: () => AppOrgRoute,
 } as any)
-const AppOrgVideosRoute = AppOrgVideosRouteImport.update({
-  id: '/videos',
-  path: '/videos',
-  getParentRoute: () => AppOrgRoute,
-} as any)
 const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -91,6 +87,16 @@ const GuestInviteTokenRoute = GuestInviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => GuestRoute,
 } as any)
+const AppOrgVideosIndexRoute = AppOrgVideosIndexRouteImport.update({
+  id: '/videos/',
+  path: '/videos/',
+  getParentRoute: () => AppOrgRoute,
+} as any)
+const AppOrgVideosUidRoute = AppOrgVideosUidRouteImport.update({
+  id: '/videos/$uid',
+  path: '/videos/$uid',
+  getParentRoute: () => AppOrgRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -99,11 +105,12 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/setup': typeof GuestSetupRoute
   '/api-keys': typeof AppOrgApiKeysRoute
-  '/videos': typeof AppOrgVideosRoute
   '/admin/clients': typeof AppAdminClientsRoute
   '/admin/organizations': typeof AppAdminOrganizationsRoute
   '/invite/$token': typeof GuestInviteTokenRoute
   '/admin/': typeof AppAdminIndexRoute
+  '/videos/$uid': typeof AppOrgVideosUidRoute
+  '/videos/': typeof AppOrgVideosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -111,11 +118,12 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/setup': typeof GuestSetupRoute
   '/api-keys': typeof AppOrgApiKeysRoute
-  '/videos': typeof AppOrgVideosRoute
   '/admin/clients': typeof AppAdminClientsRoute
   '/admin/organizations': typeof AppAdminOrganizationsRoute
   '/invite/$token': typeof GuestInviteTokenRoute
   '/admin': typeof AppAdminIndexRoute
+  '/videos/$uid': typeof AppOrgVideosUidRoute
+  '/videos': typeof AppOrgVideosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -128,11 +136,12 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/setup': typeof GuestSetupRoute
   '/_app/_org/api-keys': typeof AppOrgApiKeysRoute
-  '/_app/_org/videos': typeof AppOrgVideosRoute
   '/_app/admin/clients': typeof AppAdminClientsRoute
   '/_app/admin/organizations': typeof AppAdminOrganizationsRoute
   '/_guest/invite/$token': typeof GuestInviteTokenRoute
   '/_app/admin/': typeof AppAdminIndexRoute
+  '/_app/_org/videos/$uid': typeof AppOrgVideosUidRoute
+  '/_app/_org/videos/': typeof AppOrgVideosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -143,11 +152,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/api-keys'
-    | '/videos'
     | '/admin/clients'
     | '/admin/organizations'
     | '/invite/$token'
     | '/admin/'
+    | '/videos/$uid'
+    | '/videos/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,11 +165,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/api-keys'
-    | '/videos'
     | '/admin/clients'
     | '/admin/organizations'
     | '/invite/$token'
     | '/admin'
+    | '/videos/$uid'
+    | '/videos'
   id:
     | '__root__'
     | '/'
@@ -171,11 +182,12 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/_guest/setup'
     | '/_app/_org/api-keys'
-    | '/_app/_org/videos'
     | '/_app/admin/clients'
     | '/_app/admin/organizations'
     | '/_guest/invite/$token'
     | '/_app/admin/'
+    | '/_app/_org/videos/$uid'
+    | '/_app/_org/videos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -249,13 +261,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrgApiKeysRouteImport
       parentRoute: typeof AppOrgRoute
     }
-    '/_app/_org/videos': {
-      id: '/_app/_org/videos'
-      path: '/videos'
-      fullPath: '/videos'
-      preLoaderRoute: typeof AppOrgVideosRouteImport
-      parentRoute: typeof AppOrgRoute
-    }
     '/_app/admin/': {
       id: '/_app/admin/'
       path: '/'
@@ -284,17 +289,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuestInviteTokenRouteImport
       parentRoute: typeof GuestRoute
     }
+    '/_app/_org/videos/': {
+      id: '/_app/_org/videos/'
+      path: '/videos'
+      fullPath: '/videos/'
+      preLoaderRoute: typeof AppOrgVideosIndexRouteImport
+      parentRoute: typeof AppOrgRoute
+    }
+    '/_app/_org/videos/$uid': {
+      id: '/_app/_org/videos/$uid'
+      path: '/videos/$uid'
+      fullPath: '/videos/$uid'
+      preLoaderRoute: typeof AppOrgVideosUidRouteImport
+      parentRoute: typeof AppOrgRoute
+    }
   }
 }
 
 interface AppOrgRouteChildren {
   AppOrgApiKeysRoute: typeof AppOrgApiKeysRoute
-  AppOrgVideosRoute: typeof AppOrgVideosRoute
+  AppOrgVideosUidRoute: typeof AppOrgVideosUidRoute
+  AppOrgVideosIndexRoute: typeof AppOrgVideosIndexRoute
 }
 
 const AppOrgRouteChildren: AppOrgRouteChildren = {
   AppOrgApiKeysRoute: AppOrgApiKeysRoute,
-  AppOrgVideosRoute: AppOrgVideosRoute,
+  AppOrgVideosUidRoute: AppOrgVideosUidRoute,
+  AppOrgVideosIndexRoute: AppOrgVideosIndexRoute,
 }
 
 const AppOrgRouteWithChildren =

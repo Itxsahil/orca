@@ -12,6 +12,7 @@ import { env } from './env';
 import { router } from './router';
 import { createRedis } from './redis';
 import { createStreamApi } from './video/stream-api';
+import { createPlaybackRouter } from './playback/router';
 import { createInternalRouter } from './video/internal-router';
 import { sweepAbandonedUploads } from './video/upload-core';
 
@@ -47,6 +48,8 @@ if (env.TRUST_PROXY) {
 // app's CORS policy: they are for servers and the Worker, not browsers.
 app.use('/internal/uploads', createInternalRouter(db, redis));
 app.use('/client/v4/accounts/:accountId/stream', createStreamApi(db, redis));
+// Playback (/<id>/manifest/video.m3u8, /<id>/iframe, ...): its own CORS rules.
+app.use(createPlaybackRouter(db));
 
 app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
 

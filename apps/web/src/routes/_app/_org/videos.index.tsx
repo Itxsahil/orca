@@ -1,16 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
-import {
-  CheckCircle2Icon,
-  CircleDashedIcon,
-  CopyIcon,
-  FilmIcon,
-  LoaderCircleIcon,
-  Trash2Icon,
-  UploadIcon,
-  XCircleIcon,
-} from 'lucide-react';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { CopyIcon, FilmIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import type { VideoSummary } from '@repo/contract';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -31,12 +22,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { VideoStatus } from '@/components/video-status';
 import { formatBytes, formatDate, formatDuration } from '@/lib/format';
 import { setUploadDialogOpen, useUploads } from '@/lib/uploads';
 import { errorMessage } from '@/errors';
 import { orpc } from '@/orpc';
 
-export const Route = createFileRoute('/_app/_org/videos')({ component: VideosPage });
+export const Route = createFileRoute('/_app/_org/videos/')({ component: VideosPage });
 
 /** States that change on their own, so the list keeps polling while any video is in one. */
 const BUSY = new Set<VideoSummary['state']>([
@@ -123,7 +115,13 @@ function VideosPage() {
               {videos.data?.map((v) => (
                 <TableRow key={v.uid}>
                   <TableCell className="max-w-64 pl-4">
-                    <div className="truncate font-medium">{v.name ?? 'Untitled'}</div>
+                    <Link
+                      to="/videos/$uid"
+                      params={{ uid: v.uid }}
+                      className="block truncate font-medium hover:underline"
+                    >
+                      {v.name ?? 'Untitled'}
+                    </Link>
                     <div className="font-mono text-xs text-muted-foreground">{v.uid}</div>
                   </TableCell>
                   <TableCell>
@@ -186,46 +184,4 @@ function VideosPage() {
       </Dialog>
     </main>
   );
-}
-
-function VideoStatus({ video, localPct }: { video: VideoSummary; localPct: number | null }) {
-  const row = (Icon: typeof CheckCircle2Icon, text: string, spin = false, className = '') => (
-    <span className={`inline-flex items-center gap-1.5 text-sm whitespace-nowrap ${className}`}>
-      <Icon className={`size-4 ${spin ? 'animate-spin' : ''}`} />
-      {text}
-    </span>
-  );
-  switch (video.state) {
-    case 'pendingupload': {
-      const pct =
-        localPct ??
-        (video.size && video.uploadOffset
-          ? Math.floor((video.uploadOffset / video.size) * 100)
-          : null);
-      return row(
-        CircleDashedIcon,
-        pct == null ? 'Waiting for upload' : `Uploading ${pct}%`,
-        false,
-        'text-muted-foreground',
-      );
-    }
-    case 'downloading':
-      return row(LoaderCircleIcon, 'Downloading', true);
-    case 'queued':
-      return row(CircleDashedIcon, 'Queued for encoding', false, 'text-muted-foreground');
-    case 'inprogress':
-      return row(
-        LoaderCircleIcon,
-        video.pctComplete == null ? 'Encoding' : `Encoding ${Math.floor(video.pctComplete)}%`,
-        true,
-      );
-    case 'ready':
-      return row(CheckCircle2Icon, 'Ready');
-    case 'error':
-      return (
-        <span title={video.errorReasonText ?? undefined}>
-          {row(XCircleIcon, 'Failed', false, 'text-destructive')}
-        </span>
-      );
-  }
 }

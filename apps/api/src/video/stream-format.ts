@@ -4,11 +4,11 @@ import { env } from '../env';
 /*
  * Cloudflare Stream's video object, field for field, so Stream clients can read
  * our responses unchanged. Playback URLs follow Stream's shape
- * (<host>/<uid>/manifest/video.m3u8); they start working with phase 3.
+ * (<PLAYBACK_PUBLIC_URL>/<uid>/manifest/video.m3u8).
  */
 export function toStreamVideo(v: Video) {
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
-  const base = `${env.API_PUBLIC_URL}/media/${v.uid}`;
+  const base = `${env.PLAYBACK_PUBLIC_URL}/${v.uid}`;
   return {
     uid: v.uid,
     creator: v.creator,

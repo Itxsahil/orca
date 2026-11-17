@@ -197,7 +197,37 @@ The encoder needs `DATABASE_URL` and the `R2_*` settings; it does not talk to th
 disk for the largest original plus its encoded output. Stop it with `docker stop` (SIGTERM), not
 `kill -9` on the node process alone: that would leave ffmpeg running.
 
-Not yet: playback and signed URLs (phase 3), upload from URL, watermarks, webhooks, 4K output.
+## Playback
+
+Served by the API on `PLAYBACK_PUBLIC_URL`, with Cloudflare Stream's URLs (`<id>` is the video
+uid, or a signed token):
+
+| URL                              | What                                           |
+| -------------------------------- | ---------------------------------------------- |
+| `/<id>/manifest/video.m3u8`      | HLS (renditions at `/<id>/manifest/v<n>.m3u8`) |
+| `/<id>/iframe`, `/<id>/watch`    | the player (hls.js, served from this host)     |
+| `/<id>/thumbnails/thumbnail.jpg` | the default thumbnail                          |
+
+- **Private bucket, presigned segments.** Rendition playlists are rewritten on each request so
+  every segment is a presigned R2 URL (valid 6 h + 3× the video's length); players download the
+  video straight from R2. The delivery bucket only needs CORS (`npm run storage:setup` sets it).
+- **Player options** as on Stream: `autoplay`, `muted`, `loop`, `controls`, `preload`, `poster`,
+  `startTime` (`90`, `1m30s`), `primaryColor`, `letterboxColor`.
+- **Signed URLs** (`requireSignedURLs`): `POST /stream/:uid/token` (1 h by default), or sign your
+  own RS256 tokens with a key from `POST /stream/keys` (`GET` lists, `DELETE /stream/keys/:id`
+  revokes). Claims: `sub`, `kid`, `exp` (at most 24 h), `nbf`, `accessRules` (`any`, `ip.src`,
+  `ip.geoip.country`; country needs `PLAYBACK_TRUST_CF_IPCOUNTRY=true` behind Cloudflare).
+  Cloudflare's own token-signing example works unchanged with these keys.
+- **Allowed origins** (`allowedOrigins`): checked on the player (Referer, plus CSP
+  `frame-ancestors`) and the manifests (Origin/Referer), with Stream's rules (`*.example.com`
+  covers subdomains only; a port must match). The dashboard can always preview.
+  Limits, as on Stream: segment URLs themselves are not origin-checked (they expire instead), and
+  a script can fake an Origin header.
+- `GET /stream/:uid/embed` returns the embed code.
+
+Not yet: DASH (`video.mpd` answers 404), thumbnails at other times/sizes (`?time=`,
+`?height=` are ignored), downloads, upload from URL, watermarks, webhooks, 4K output, HDR tone
+mapping.
 webhooks. Videos stay `queued` until the encoder exists.
 
 ## Database

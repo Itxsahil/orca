@@ -55,6 +55,25 @@ const EnvSchema = z.object({
     .url()
     .default('http://localhost:8787')
     .transform((v) => v.replace(/\/+$/, '')),
+  /**
+   * Public URL that serves playback (/<uid>/manifest/video.m3u8, /<uid>/iframe, ...),
+   * like Stream's customer-<code>.cloudflarestream.com. Can be this API's own host.
+   */
+  PLAYBACK_PUBLIC_URL: z
+    .url()
+    .default('http://localhost:3000')
+    .transform((v) => v.replace(/\/+$/, '')),
+  /**
+   * Use Cloudflare's CF-IPCountry header for country rules in playback tokens. Only
+   * turn on when the playback host is proxied by Cloudflare: otherwise anyone can
+   * send the header. Off: country rules never match.
+   */
+  PLAYBACK_TRUST_CF_IPCOUNTRY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Signs the playback tokens that POST /stream/:uid/token returns. */
+  PLAYBACK_TOKEN_SECRET: z.string().min(32, 'PLAYBACK_TOKEN_SECRET must be at least 32 characters'),
   /** Shared secret the upload Worker sends on /internal/uploads calls. */
   UPLOAD_WORKER_SECRET: z.string().min(32, 'UPLOAD_WORKER_SECRET must be at least 32 characters'),
 

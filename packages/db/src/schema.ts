@@ -191,6 +191,25 @@ export const apiTokens = pgTable(
   (t) => [index().on(t.orgId)],
 );
 
+/**
+ * Stream signing keys (POST /stream/keys): an organization signs its own playback
+ * tokens (RS256 JWT) with the private key, which is shown once and never stored.
+ */
+export const streamSigningKeys = pgTable(
+  'stream_signing_keys',
+  {
+    /** 32 hex characters, used as the JWT "kid". */
+    id: text().primaryKey(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** SPKI PEM. */
+    publicKey: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.orgId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Organization = typeof organizations.$inferSelect;
 export type Membership = typeof memberships.$inferSelect;
@@ -199,3 +218,4 @@ export type OrgRole = (typeof orgRole.enumValues)[number];
 export type Video = typeof videos.$inferSelect;
 export type VideoState = (typeof videoState.enumValues)[number];
 export type ApiToken = typeof apiTokens.$inferSelect;
+export type StreamSigningKey = typeof streamSigningKeys.$inferSelect;

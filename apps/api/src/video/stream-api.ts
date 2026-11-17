@@ -10,11 +10,14 @@ import {
   isNull,
   organizations,
   sql,
+  streamSigningKeys,
   videos,
   type Db,
   type SQL,
 } from '@repo/db';
 import { rateLimit } from '../auth/rate-limit';
+import { env } from '../env';
+import { generateSigningKey, signPlatformToken } from '../playback/tokens';
 import { hashToken } from '../auth/tokens';
 import type { Redis } from '../redis';
 import { isVideoUid } from './ids';
@@ -69,6 +72,25 @@ const directUploadBody = videoSettings.extend({
   maxSizeBytes: z.number().int().positive().optional(),
 });
 const updateBody = videoSettings.extend({ uploadExpiry: isoDate.nullable().optional() });
+// Stream's own tokens carry exp/nbf as strings: accept both.
+const unixTime = z.union([z.number(), z.string().regex(/^\d+$/)]).transform(Number);
+const tokenBody = z.object({
+  id: z.string().optional(),
+  exp: unixTime.optional(),
+  nbf: unixTime.optional(),
+  downloadable: z.boolean().optional(),
+  accessRules: z
+    .array(
+      z.object({
+        type: z.enum(['any', 'ip.src', 'ip.geoip.country']),
+        action: z.enum(['allow', 'block']),
+        ip: z.array(z.string().max(64)).max(100).optional(),
+        country: z.array(z.string().length(2)).max(250).optional(),
+      }),
+    )
+    .max(5)
+    .optional(),
+});
 
 /**
  * Checks `Authorization: Bearer <token>` against the organization (account id)
@@ -166,6 +188,61 @@ export function createStreamApi(db: Db, redis: Redis) {
     if (!video) throw new ApiError(404, NOT_FOUND, 'Video not found');
     return video;
   };
+
+  /* ─── Signing keys (organizations sign their own playback tokens) ─── */
+
+  router.post('/keys', async (req: Authed, res, next) => {
+    try {
+      const [{ total }] = (await db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(streamSigningKeys)
+        .where(eq(streamSigningKeys.orgId, req.orgId!))) as [{ total: number }];
+      if (total >= 1000) throw new ApiError(400, BAD_REQUEST, 'You can have at most 1,000 keys.');
+      const key = generateSigningKey();
+      const [row] = await db
+        .insert(streamSigningKeys)
+        .values({ id: key.id, orgId: req.orgId!, publicKey: key.publicKey })
+        .returning();
+      // The private key is returned once and never stored.
+      res.json(
+        ok({ id: key.id, pem: key.pem, jwk: key.jwk, created: row!.createdAt.toISOString() }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/keys', async (req: Authed, res, next) => {
+    try {
+      const keys = await db
+        .select({ id: streamSigningKeys.id, created: streamSigningKeys.createdAt })
+        .from(streamSigningKeys)
+        .where(eq(streamSigningKeys.orgId, req.orgId!))
+        .orderBy(desc(streamSigningKeys.createdAt));
+      res.json(ok(keys.map((k) => ({ id: k.id, created: k.created.toISOString() }))));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/keys/:keyId', async (req: Authed, res, next) => {
+    try {
+      const deleted = await db
+        .delete(streamSigningKeys)
+        .where(
+          and(
+            eq(streamSigningKeys.id, String(req.params.keyId)),
+            eq(streamSigningKeys.orgId, req.orgId!),
+          ),
+        )
+        .returning({ id: streamSigningKeys.id });
+      if (deleted.length === 0) throw new ApiError(404, NOT_FOUND, 'Key not found');
+      // Tokens signed with it stop working immediately.
+      res.json(ok('Revoked'));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // Direct creator upload: a one-time URL for a basic (form) upload.
   router.post('/direct_upload', json, async (req: Authed, res, next) => {
@@ -291,6 +368,41 @@ export function createStreamApi(db: Db, redis: Redis) {
         body.range = rows.length;
       }
       res.json(body);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // A signed playback token (default: valid for one hour).
+  router.post('/:uid/token', json, async (req: Authed, res, next) => {
+    try {
+      const video = await findVideo(req);
+      const body = parse(tokenBody, req.body);
+      const nowS = Math.floor(Date.now() / 1000);
+      if (body.exp != null && (body.exp <= nowS || body.exp > nowS + 24 * 3600)) {
+        throw new ApiError(400, BAD_REQUEST, 'exp must be in the next 24 hours.');
+      }
+      const token = signPlatformToken(video.uid, {
+        exp: body.exp,
+        nbf: body.nbf,
+        accessRules: body.accessRules,
+        downloadable: body.downloadable,
+      });
+      res.json(ok({ token }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // The embed code for the player.
+  router.get('/:uid/embed', async (req: Authed, res, next) => {
+    try {
+      const video = await findVideo(req);
+      res
+        .type('html')
+        .send(
+          `<iframe src="${env.PLAYBACK_PUBLIC_URL}/${video.uid}/iframe" style="border: none; position: absolute; top: 0; left: 0; height: 100%; width: 100%;" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowfullscreen="true"></iframe>`,
+        );
     } catch (err) {
       next(err);
     }

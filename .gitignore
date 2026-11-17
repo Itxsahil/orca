@@ -10,3 +10,6 @@ dist/
 # Cloudflare Workers (wrangler)
 .wrangler/
 .dev.vars
+
+# TanStack Router generator cache
+.tanstack/

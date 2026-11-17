@@ -31,14 +31,23 @@ services:
       retries: 10
 
   # SeaweedFS speaks the S3 API, so the app talks to it exactly as it talks to R2.
-  # (MinIO no longer publishes images on Docker Hub.) Accepts any credentials locally.
+  # (MinIO no longer publishes images on Docker Hub.) Like R2, it refuses anonymous
+  # requests: credentials local/local (docker/seaweedfs-s3.json) or a presigned URL.
   s3:
     image: chrislusf/seaweedfs:latest
-    command: ['server', '-s3', '-dir=/data', '-master.volumeSizeLimitMB=1024']
+    command:
+      [
+        'server',
+        '-s3',
+        '-dir=/data',
+        '-master.volumeSizeLimitMB=1024',
+        '-s3.config=/etc/seaweedfs/s3.json',
+      ]
     ports:
       - '127.0.0.1:8333:8333'
     volumes:
       - s3data:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
 
 volumes:
   pgdata:

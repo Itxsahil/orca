@@ -29,6 +29,13 @@
       "when": 1794509257818,
       "tag": "0003_encode_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794902868623,
+      "tag": "0004_stream_signing_keys",
+      "breakpoints": true
     }
   ]
 }

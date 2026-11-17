@@ -16,6 +16,7 @@ import {
   type Db,
   type Invitation,
   type User,
+  type Video,
 } from '@repo/db';
 import { env } from './env';
 import type { Context } from './context';
@@ -33,6 +34,7 @@ import { renderInviteEmail } from './email/invite-email';
 import { sendEmail } from './email/send';
 import { createPendingVideo, deleteVideo, UploadError } from './video/upload-core';
 import { tusUploadUrl } from './video/urls';
+import { signPlatformToken } from './playback/tokens';
 
 const os = implement(contract).$context<Context>();
 
@@ -71,6 +73,60 @@ async function assertOwner(db: Db, user: User, orgId: string) {
     throw new ORPCError('FORBIDDEN', { message: 'You are not an owner of this organization.' });
   }
   if (row.bannedAt) throw new ORPCError('FORBIDDEN', { message: ORG_SUSPENDED });
+}
+
+async function loadOwnedVideo(db: Db, orgId: string, uid: string) {
+  const [video] = await db
+    .select()
+    .from(videos)
+    .where(and(eq(videos.uid, uid), eq(videos.orgId, orgId)))
+    .limit(1);
+  if (!video) throw new ORPCError('NOT_FOUND', { message: 'Video not found.' });
+  return video;
+}
+
+function toVideoSummary(v: Video) {
+  return {
+    uid: v.uid,
+    name: typeof v.meta.name === 'string' ? v.meta.name : null,
+    state: v.state,
+    pctComplete: v.pctComplete,
+    errorReasonText: v.errorReasonText,
+    size: v.size,
+    uploadOffset: v.uploadOffset,
+    duration: v.duration,
+    created: v.created,
+    uploaded: v.uploaded,
+  };
+}
+
+function toVideoDetail(v: Video) {
+  const base = `${env.PLAYBACK_PUBLIC_URL}/${v.uid}`;
+  // The owner's preview of a private video uses a short-lived token.
+  const id = v.requireSignedUrls
+    ? signPlatformToken(v.uid, { exp: Math.floor(Date.now() / 1000) + 3600 })
+    : v.uid;
+  return {
+    ...toVideoSummary(v),
+    errorReasonCode: v.errorReasonCode,
+    width: v.width,
+    height: v.height,
+    requireSignedUrls: v.requireSignedUrls,
+    allowedOrigins: v.allowedOrigins,
+    readyToStreamAt: v.readyToStreamAt,
+    urls: {
+      iframe: `${base}/iframe`,
+      hls: `${base}/manifest/video.m3u8`,
+      thumbnail: `${base}/thumbnails/thumbnail.jpg`,
+    },
+    preview:
+      v.state === 'ready'
+        ? {
+            iframe: `${env.PLAYBACK_PUBLIC_URL}/${id}/iframe`,
+            thumbnail: `${env.PLAYBACK_PUBLIC_URL}/${id}/thumbnails/thumbnail.jpg`,
+          }
+        : null,
+  };
 }
 
 function toOrpcError(err: unknown): never {
@@ -351,18 +407,7 @@ export const router = os.router({
         .where(eq(videos.orgId, input.orgId))
         .orderBy(desc(videos.created))
         .limit(500);
-      return rows.map((v) => ({
-        uid: v.uid,
-        name: typeof v.meta.name === 'string' ? v.meta.name : null,
-        state: v.state,
-        pctComplete: v.pctComplete,
-        errorReasonText: v.errorReasonText,
-        size: v.size,
-        uploadOffset: v.uploadOffset,
-        duration: v.duration,
-        created: v.created,
-        uploaded: v.uploaded,
-      }));
+      return rows.map(toVideoSummary);
     }),
 
     createUpload: os.videos.createUpload.use(authed).handler(async ({ input, context }) => {
@@ -387,6 +432,26 @@ export const router = os.router({
       if (!video) throw new ORPCError('NOT_FOUND', { message: 'Video not found.' });
       await deleteVideo(context.db, video);
       return { ok: true as const };
+    }),
+
+    get: os.videos.get.use(authed).handler(async ({ input, context }) => {
+      await assertOwner(context.db, context.user, input.orgId);
+      return toVideoDetail(await loadOwnedVideo(context.db, input.orgId, input.uid));
+    }),
+
+    update: os.videos.update.use(authed).handler(async ({ input, context }) => {
+      await assertOwner(context.db, context.user, input.orgId);
+      const video = await loadOwnedVideo(context.db, input.orgId, input.uid);
+      const [updated] = await context.db
+        .update(videos)
+        .set({
+          meta: input.name !== undefined ? { ...video.meta, name: input.name } : undefined,
+          requireSignedUrls: input.requireSignedUrls,
+          allowedOrigins: input.allowedOrigins ? [...new Set(input.allowedOrigins)] : undefined,
+        })
+        .where(eq(videos.uid, video.uid))
+        .returning();
+      return toVideoDetail(updated!);
     }),
   },
 
